@@ -1,0 +1,449 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private user account and PII record strictly accessible to the owner and authorized admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uniqueId": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "dateOfBirth": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "ageVerified": { "type": "boolean" },
+        "isBanned": { "type": "boolean" },
+        "privacyShowOnline": { "type": "boolean" },
+        "privacyAllowCalls": { "type": "boolean" },
+        "privacyDiscoverable": { "type": "boolean" },
+        "language": { "type": "string", "enum": ["en", "ur", "ur-Latn"] },
+        "currency": { "type": "string", "enum": ["USD", "PKR", "AED", "GBP", "EUR", "INR"] },
+        "profileCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "uniqueId", "email", "ageVerified", "isBanned", "language", "currency", "profileCompleted", "createdAt", "updatedAt"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "Publicly discoverable user profile free of email, phone, and private PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uniqueId": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_.]+$" },
+        "photoURL": { "type": "string", "maxLength": 600 },
+        "gender": { "type": "string", "enum": ["female", "male", "other", "prefer_not_to_say"] },
+        "country": { "type": "string", "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 60 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "interests": { "type": "array" },
+        "language": { "type": "string", "enum": ["en", "ur", "ur-Latn"] },
+        "isHost": { "type": "boolean" },
+        "isVerified": { "type": "boolean" },
+        "isOnline": { "type": "boolean" },
+        "showInDiscovery": { "type": "boolean" },
+        "followersCount": { "type": "number" },
+        "followingCount": { "type": "number" },
+        "likesCount": { "type": "number" },
+        "giftsReceivedCount": { "type": "number" },
+        "callRatePerMin": { "type": "number" },
+        "equippedFrame": { "type": "string", "maxLength": 80 },
+        "equippedEntry": { "type": "string", "maxLength": 80 },
+        "svipLevel": { "type": "number" },
+        "level": { "type": "number" },
+        "xpCoins": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "uniqueId", "fullName", "username", "gender", "country", "city", "bio", "interests", "language", "isHost", "isVerified", "isOnline", "showInDiscovery", "followersCount", "followingCount", "likesCount", "giftsReceivedCount", "callRatePerMin", "createdAt", "updatedAt"]
+    },
+    "Host": {
+      "title": "Host",
+      "description": "Host profile and earnings status managed by host application and admin approval.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "ratePerMin": { "type": "number" },
+        "totalGiftCoins": { "type": "number" },
+        "totalCallCoins": { "type": "number" },
+        "kycStatus": { "type": "string", "enum": ["none", "pending", "verified", "rejected"] },
+        "isApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "ratePerMin", "totalGiftCoins", "totalCallCoins", "kycStatus", "isApproved", "createdAt", "updatedAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "User coin wallet and host earnings ledger balance.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "coinBalance": { "type": "number" },
+        "hostEarningsCoins": { "type": "number" },
+        "totalSpentCoins": { "type": "number" },
+        "totalRechargedCoins": { "type": "number" },
+        "totalWithdrawnCoins": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "coinBalance", "hostEarningsCoins", "totalSpentCoins", "totalRechargedCoins", "totalWithdrawnCoins", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Live audio/video streaming room with seats, chat, theme, and moderation.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 80 },
+        "hostPhoto": { "type": "string", "maxLength": 600 },
+        "title": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 40 },
+        "roomType": { "type": "string", "enum": ["public", "private"] },
+        "roomMode": { "type": "string", "enum": ["party", "live"] },
+        "hasPassword": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["royal", "velvet", "twilight", "rose"] },
+        "status": { "type": "string", "enum": ["live", "ended"] },
+        "viewerCount": { "type": "number" },
+        "popularityScore": { "type": "number" },
+        "totalGiftCoins": { "type": "number" },
+        "maxSeats": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "title", "roomType", "hasPassword", "theme", "status", "viewerCount", "popularityScore", "totalGiftCoins", "maxSeats", "createdAt", "updatedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Live chat message or gift announcement inside a live room.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "maxLength": 400 },
+        "kind": { "type": "string", "enum": ["chat", "gift", "system", "emoji"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "text", "kind", "createdAt"]
+    },
+    "Call": {
+      "title": "Call",
+      "description": "One-to-one WebRTC audio/video call session and billing summary.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string", "maxLength": 128 },
+        "callerName": { "type": "string", "maxLength": 80 },
+        "calleeId": { "type": "string", "maxLength": 128 },
+        "calleeName": { "type": "string", "maxLength": 80 },
+        "callType": { "type": "string", "enum": ["video", "audio"] },
+        "status": { "type": "string", "enum": ["ringing", "active", "rejected", "ended", "missed"] },
+        "ratePerMin": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "totalCoins": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "callerName", "calleeId", "calleeName", "callType", "status", "ratePerMin", "durationSeconds", "totalCoins", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "One-to-one chat thread between two users.",
+      "type": "object",
+      "properties": {
+        "participantA": { "type": "string", "maxLength": 128 },
+        "participantB": { "type": "string", "maxLength": 128 },
+        "lastMessageText": { "type": "string", "maxLength": 200 },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantA", "participantB", "lastMessageText", "lastSenderId", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Real-time 1-to-1 text, image, or voice message.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 260 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "receiverId": { "type": "string", "maxLength": 128 },
+        "msgType": { "type": "string", "enum": ["text", "image", "voice"] },
+        "content": { "type": "string", "maxLength": 2000 },
+        "mediaUrl": { "type": "string", "maxLength": 500000 },
+        "readByReceiver": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "receiverId", "msgType", "content", "readByReceiver", "createdAt"]
+    },
+    "CoinPackage": {
+      "title": "CoinPackage",
+      "description": "Admin-configurable coin recharge package.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 60 },
+        "coins": { "type": "number" },
+        "bonusCoins": { "type": "number" },
+        "priceUsd": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "coins", "bonusCoins", "priceUsd", "isActive", "sortOrder", "updatedAt"]
+    },
+    "Gift": {
+      "title": "Gift",
+      "description": "Virtual animated gift catalog entry managed by admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 50 },
+        "priceCoins": { "type": "number" },
+        "animationType": { "type": "string", "enum": ["rose", "heart", "teddy", "crown", "diamond", "car", "lovebox", "universe", "castle"] },
+        "soundType": { "type": "string", "enum": ["chime", "sparkle", "fanfare", "rev", "royal"] },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "priceCoins", "animationType", "soundType", "isActive", "sortOrder", "updatedAt"]
+    },
+    "GiftTransaction": {
+      "title": "GiftTransaction",
+      "description": "Immutable virtual gift transfer record.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "receiverId": { "type": "string", "maxLength": 128 },
+        "receiverName": { "type": "string", "maxLength": 80 },
+        "giftId": { "type": "string", "maxLength": 128 },
+        "giftName": { "type": "string", "maxLength": 50 },
+        "animationType": { "type": "string", "maxLength": 30 },
+        "coinsSpent": { "type": "number" },
+        "hostCommissionPct": { "type": "number" },
+        "hostEarningCoins": { "type": "number" },
+        "platformFeeCoins": { "type": "number" },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "receiverId", "receiverName", "giftId", "giftName", "animationType", "coinsSpent", "hostCommissionPct", "hostEarningCoins", "platformFeeCoins", "createdAt"]
+    },
+    "RechargeTransaction": {
+      "title": "RechargeTransaction",
+      "description": "Coin recharge ledger record verified strictly by backend webhook or authorized admin settlement.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "packageId": { "type": "string", "maxLength": 128 },
+        "coins": { "type": "number" },
+        "bonusCoins": { "type": "number" },
+        "amountUsd": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "PKR", "AED", "GBP", "EUR", "INR"] },
+        "provider": { "type": "string", "enum": ["jazzcash", "easypaisa", "stripe", "manual_bank"] },
+        "externalTxnId": { "type": "string", "maxLength": 120 },
+        "idempotencyKey": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "verified", "failed", "rejected"] },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "packageId", "coins", "bonusCoins", "amountUsd", "currency", "provider", "idempotencyKey", "status", "createdAt", "updatedAt"]
+    },
+    "EarningTransaction": {
+      "title": "EarningTransaction",
+      "description": "Immutable host earning ledger record from gifts or paid calls.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "maxLength": 128 },
+        "source": { "type": "string", "enum": ["gift", "video_call"] },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "grossCoins": { "type": "number" },
+        "commissionPct": { "type": "number" },
+        "netCoins": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "source", "referenceId", "grossCoins", "commissionPct", "netCoins", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Host payout request processed manually by finance admin.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 80 },
+        "method": { "type": "string", "enum": ["jazzcash", "easypaisa", "bank"] },
+        "accountTitle": { "type": "string", "maxLength": 100 },
+        "accountNumber": { "type": "string", "maxLength": 64 },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "amountCoins": { "type": "number" },
+        "feeCoins": { "type": "number" },
+        "netUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "paid"] },
+        "payoutRef": { "type": "string", "maxLength": 120 },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "method", "accountTitle", "accountNumber", "amountCoins", "feeCoins", "netUsd", "status", "createdAt", "updatedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Like, dislike, friend request, or mutual match between users.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "enum": ["like", "dislike", "friend_request"] },
+        "status": { "type": "string", "enum": ["active", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "targetId", "action", "status", "createdAt", "updatedAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Follower relationship edge.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string", "maxLength": 128 },
+        "followingId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "followingId", "createdAt"]
+    },
+    "Block": {
+      "title": "Block",
+      "description": "User block edge.",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string", "maxLength": 128 },
+        "blockedId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerId", "blockedId", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app and push notification record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["message", "call", "follow", "match", "gift", "recharge", "withdrawal", "room_invite", "system"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "body": { "type": "string", "maxLength": 300 },
+        "refId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "body", "isRead", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Moderation report filed by a user against another user or live room.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "targetRoomId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved", "dismissed"] },
+        "resolvedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "VerificationRequest": {
+      "title": "VerificationRequest",
+      "description": "Identity verification submission for profile badge and host payout eligibility.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 60 },
+        "documentType": { "type": "string", "enum": ["cnic", "passport", "drivers_license"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "country", "documentType", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Role-based access control document managed exclusively by super admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["super_admin", "moderator", "finance"] },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "grantedBy", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global platform configuration controlled by super admin.",
+      "type": "object",
+      "properties": {
+        "hostCommissionPct": { "type": "number" },
+        "platformCommissionPct": { "type": "number" },
+        "coinToUsdRate": { "type": "number" },
+        "minWithdrawalCoins": { "type": "number" },
+        "maxWithdrawalCoins": { "type": "number" },
+        "withdrawalFeePct": { "type": "number" },
+        "defaultCallRatePerMin": { "type": "number" },
+        "pkrPerUsd": { "type": "number" },
+        "aedPerUsd": { "type": "number" },
+        "gbpPerUsd": { "type": "number" },
+        "eurPerUsd": { "type": "number" },
+        "inrPerUsd": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostCommissionPct", "platformCommissionPct", "coinToUsdRate", "minWithdrawalCoins", "maxWithdrawalCoins", "withdrawalFeePct", "defaultCallRatePerMin", "pkrPerUsd", "aedPerUsd", "gbpPerUsd", "eurPerUsd", "inrPerUsd", "maintenanceMode", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Owned Store item (avatar frame, entry effect, or SVIP tier) in a user's Backpack.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "itemId": { "type": "string", "maxLength": 80 },
+        "itemType": { "type": "string", "enum": ["frame", "entry", "svip"] },
+        "name": { "type": "string", "maxLength": 80 },
+        "priceCoins": { "type": "number" },
+        "purchasedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemId", "itemType", "name", "priceCoins", "purchasedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Private user PII and preferences." },
+    "/profiles/{userId}": { "schema": { "$ref": "#/entities/Profile" }, "description": "Public discoverable profiles." },
+    "/hosts/{userId}": { "schema": { "$ref": "#/entities/Host" }, "description": "Host eligibility and aggregate stats." },
+    "/wallets/{userId}": { "schema": { "$ref": "#/entities/Wallet" }, "description": "User coin balance and host earnings." },
+    "/rooms/{roomId}": { "schema": { "$ref": "#/entities/Room" }, "description": "Live audio/video rooms." },
+    "/rooms/{roomId}/messages/{messageId}": { "schema": { "$ref": "#/entities/RoomMessage" }, "description": "Live room chat and gift feed." },
+    "/calls/{callId}": { "schema": { "$ref": "#/entities/Call" }, "description": "1-to-1 video and audio calls." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "1-to-1 chat threads." },
+    "/messages/{messageId}": { "schema": { "$ref": "#/entities/Message" }, "description": "1-to-1 chat messages." },
+    "/coin_packages/{packageId}": { "schema": { "$ref": "#/entities/CoinPackage" }, "description": "Coin recharge catalog." },
+    "/gifts/{giftId}": { "schema": { "$ref": "#/entities/Gift" }, "description": "Virtual gift catalog." },
+    "/gift_transactions/{txnId}": { "schema": { "$ref": "#/entities/GiftTransaction" }, "description": "Immutable gift transaction ledger." },
+    "/recharge_transactions/{txnId}": { "schema": { "$ref": "#/entities/RechargeTransaction" }, "description": "Coin recharge payment ledger." },
+    "/earning_transactions/{txnId}": { "schema": { "$ref": "#/entities/EarningTransaction" }, "description": "Host earning ledger." },
+    "/withdrawal_requests/{requestId}": { "schema": { "$ref": "#/entities/WithdrawalRequest" }, "description": "Host withdrawal payout queue." },
+    "/matches/{matchId}": { "schema": { "$ref": "#/entities/Match" }, "description": "Likes, dislikes, and friend requests." },
+    "/follows/{followId}": { "schema": { "$ref": "#/entities/Follow" }, "description": "Follow relationships." },
+    "/blocks/{blockId}": { "schema": { "$ref": "#/entities/Block" }, "description": "Block relationships." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User notifications." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "User and room moderation reports." },
+    "/verification_requests/{requestId}": { "schema": { "$ref": "#/entities/VerificationRequest" }, "description": "KYC verification submissions." },
+    "/admin_roles/{userId}": { "schema": { "$ref": "#/entities/AdminRole" }, "description": "RBAC admin roles." },
+    "/app_settings/{settingId}": { "schema": { "$ref": "#/entities/AppSettings" }, "description": "Global platform configuration." },
+    "/user_inventory/{itemId}": { "schema": { "$ref": "#/entities/InventoryItem" }, "description": "User-owned Store frames, entry effects, and SVIP tiers." }
+  }
+}

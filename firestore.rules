@@ -1,0 +1,1285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email in ['officialmeharg@gmail.com', 'bilal.butt0002@gmail.com'] ||
+        exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid))
+      );
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isNonNegativeNum(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isNotBanned(uid) {
+      return !exists(/databases/$(database)/documents/users/$(uid)) ||
+        get(/databases/$(database)/documents/users/$(uid)).data.isBanned == false;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'uniqueId', 'email', 'ageVerified', 'isBanned',
+          'language', 'currency', 'profileCompleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'uniqueId', 'email', 'dateOfBirth', 'ageVerified', 'isBanned',
+          'privacyShowOnline', 'privacyAllowCalls', 'privacyDiscoverable',
+          'language', 'currency', 'profileCompleted', 'lastCheckInDate', 'checkInStreak',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidStr(data.uniqueId, 4, 32) &&
+        isValidStr(data.email, 3, 254) &&
+        isValidOptionalStr(data, 'dateOfBirth', 10) &&
+        isValidOptionalStr(data, 'lastCheckInDate', 10) &&
+        (!('checkInStreak' in data) || isNonNegativeNum(data.checkInStreak, 7)) &&
+        data.ageVerified is bool &&
+        data.isBanned is bool &&
+        (!('privacyShowOnline' in data) || data.privacyShowOnline is bool) &&
+        (!('privacyAllowCalls' in data) || data.privacyAllowCalls is bool) &&
+        (!('privacyDiscoverable' in data) || data.privacyDiscoverable is bool) &&
+        data.language in ['en', 'ur', 'ur-Latn'] &&
+        data.currency in ['USD', 'PKR', 'AED', 'GBP', 'EUR', 'INR'] &&
+        data.profileCompleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'uniqueId', 'fullName', 'username', 'gender', 'country', 'city',
+          'bio', 'interests', 'language', 'isHost', 'isVerified', 'isOnline',
+          'showInDiscovery', 'followersCount', 'followingCount', 'likesCount',
+          'giftsReceivedCount', 'callRatePerMin', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'uniqueId', 'fullName', 'username', 'photoURL', 'gender', 'country',
+          'city', 'bio', 'interests', 'language', 'isHost', 'isVerified', 'isOnline',
+          'showInDiscovery', 'followersCount', 'followingCount', 'likesCount',
+          'giftsReceivedCount', 'callRatePerMin', 'equippedFrame', 'equippedEntry',
+          'svipLevel', 'level', 'xpCoins', 'isCoinSeller', 'sellerLabel',
+          'sellerWhatsapp', 'sellerCountry', 'sellerOrdersCount', 'sellerBalanceDisplay',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidStr(data.uniqueId, 4, 32) &&
+        isValidStr(data.fullName, 1, 80) &&
+        isValidStr(data.username, 2, 40) &&
+        isValidOptionalStr(data, 'photoURL', 600) &&
+        isValidOptionalStr(data, 'equippedFrame', 60) &&
+        isValidOptionalStr(data, 'equippedEntry', 60) &&
+        (!('svipLevel' in data) || isNonNegativeNum(data.svipLevel, 10)) &&
+        (!('level' in data) || isNonNegativeNum(data.level, 100)) &&
+        (!('xpCoins' in data) || isNonNegativeNum(data.xpCoins, 10000000000)) &&
+        (!('isCoinSeller' in data) || data.isCoinSeller is bool) &&
+        isValidOptionalStr(data, 'sellerLabel', 32) &&
+        isValidOptionalStr(data, 'sellerWhatsapp', 32) &&
+        isValidOptionalStr(data, 'sellerCountry', 40) &&
+        (!('sellerOrdersCount' in data) || isNonNegativeNum(data.sellerOrdersCount, 1000000)) &&
+        (!('sellerBalanceDisplay' in data) || isNonNegativeNum(data.sellerBalanceDisplay, 10000000000)) &&
+        data.gender in ['female', 'male', 'other', 'prefer_not_to_say'] &&
+        isValidStr(data.country, 0, 60) &&
+        isValidStr(data.city, 0, 60) &&
+        isValidStr(data.bio, 0, 400) &&
+        data.interests is list && data.interests.size() <= 12 &&
+        (data.interests.size() == 0 || data.interests[0] is string) &&
+        data.language in ['en', 'ur', 'ur-Latn'] &&
+        data.isHost is bool &&
+        data.isVerified is bool &&
+        data.isOnline is bool &&
+        data.showInDiscovery is bool &&
+        isNonNegativeNum(data.followersCount, 100000000) &&
+        isNonNegativeNum(data.followingCount, 100000000) &&
+        isNonNegativeNum(data.likesCount, 100000000) &&
+        isNonNegativeNum(data.giftsReceivedCount, 100000000) &&
+        isNonNegativeNum(data.callRatePerMin, 100000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHost(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'ratePerMin', 'totalGiftCoins',
+          'totalCallCoins', 'kycStatus', 'isApproved', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'ratePerMin', 'totalGiftCoins',
+          'totalCallCoins', 'kycStatus', 'isApproved', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidStr(data.displayName, 1, 80) &&
+        isNonNegativeNum(data.ratePerMin, 100000) &&
+        isNonNegativeNum(data.totalGiftCoins, 1000000000) &&
+        isNonNegativeNum(data.totalCallCoins, 1000000000) &&
+        data.kycStatus in ['none', 'pending', 'verified', 'rejected'] &&
+        data.isApproved is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWallet(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'coinBalance', 'hostEarningsCoins', 'totalSpentCoins',
+          'totalRechargedCoins', 'totalWithdrawnCoins', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'coinBalance', 'hostEarningsCoins', 'totalSpentCoins',
+          'totalRechargedCoins', 'totalWithdrawnCoins', 'lastLedgerTxnId', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isNonNegativeNum(data.coinBalance, 10000000000) &&
+        isNonNegativeNum(data.hostEarningsCoins, 10000000000) &&
+        isNonNegativeNum(data.totalSpentCoins, 10000000000) &&
+        isNonNegativeNum(data.totalRechargedCoins, 10000000000) &&
+        isNonNegativeNum(data.totalWithdrawnCoins, 10000000000) &&
+        isValidOptionalStr(data, 'lastLedgerTxnId', 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+          'hostId', 'hostName', 'title', 'roomType', 'hasPassword',
+          'theme', 'status', 'viewerCount', 'popularityScore',
+          'totalGiftCoins', 'maxSeats', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hostId', 'hostName', 'hostPhoto', 'title', 'description',
+          'category', 'roomType', 'roomMode', 'hasPassword', 'theme', 'status',
+          'viewerCount', 'popularityScore', 'totalGiftCoins', 'maxSeats',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.hostId) &&
+        isValidStr(data.hostName, 1, 80) &&
+        isValidOptionalStr(data, 'hostPhoto', 600) &&
+        isValidStr(data.title, 2, 100) &&
+        isValidOptionalStr(data, 'description', 240) &&
+        isValidOptionalStr(data, 'category', 40) &&
+        data.roomType in ['public', 'private'] &&
+        (!('roomMode' in data) || data.roomMode in ['party', 'live']) &&
+        data.hasPassword is bool &&
+        data.theme in ['royal', 'velvet', 'twilight', 'rose'] &&
+        data.status in ['live', 'ended'] &&
+        isNonNegativeNum(data.viewerCount, 1000000) &&
+        isNonNegativeNum(data.popularityScore, 1000000000) &&
+        isNonNegativeNum(data.totalGiftCoins, 1000000000) &&
+        isNonNegativeNum(data.maxSeats, 14) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'text', 'kind', 'createdAt']) &&
+        data.keys().hasOnly(['senderId', 'senderName', 'text', 'kind', 'createdAt']) &&
+        isValidId(data.senderId) &&
+        isValidStr(data.senderName, 1, 80) &&
+        isValidStr(data.text, 1, 400) &&
+        data.kind in ['chat', 'gift', 'system', 'emoji'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCall(data) {
+      return data.keys().hasAll([
+          'callerId', 'callerName', 'calleeId', 'calleeName',
+          'callType', 'status', 'ratePerMin', 'durationSeconds',
+          'totalCoins', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'callerId', 'callerName', 'calleeId', 'calleeName',
+          'callType', 'status', 'ratePerMin', 'durationSeconds',
+          'totalCoins', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.callerId) &&
+        isValidStr(data.callerName, 1, 80) &&
+        isValidId(data.calleeId) &&
+        isValidStr(data.calleeName, 1, 80) &&
+        data.callType in ['video', 'audio'] &&
+        data.status in ['ringing', 'active', 'rejected', 'ended', 'missed'] &&
+        isNonNegativeNum(data.ratePerMin, 100000) &&
+        isNonNegativeNum(data.durationSeconds, 86400) &&
+        isNonNegativeNum(data.totalCoins, 100000000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'participantA', 'participantB', 'lastMessageText',
+          'lastSenderId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'participantA', 'participantB', 'lastMessageText',
+          'lastSenderId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.participantA) &&
+        isValidId(data.participantB) &&
+        data.participantA != data.participantB &&
+        isValidStr(data.lastMessageText, 0, 200) &&
+        isValidId(data.lastSenderId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+          'conversationId', 'senderId', 'receiverId',
+          'msgType', 'content', 'readByReceiver', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'conversationId', 'senderId', 'receiverId',
+          'msgType', 'content', 'mediaUrl', 'readByReceiver', 'createdAt'
+        ]) &&
+        isValidStr(data.conversationId, 3, 260) &&
+        isValidId(data.senderId) &&
+        isValidId(data.receiverId) &&
+        data.msgType in ['text', 'image', 'voice'] &&
+        isValidStr(data.content, 0, 2000) &&
+        isValidOptionalStr(data, 'mediaUrl', 500000) &&
+        data.readByReceiver is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCoinPackage(data) {
+      return data.keys().hasAll(['title', 'coins', 'bonusCoins', 'priceUsd', 'isActive', 'sortOrder', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'coins', 'bonusCoins', 'priceUsd', 'isActive', 'sortOrder', 'updatedAt']) &&
+        isValidStr(data.title, 2, 60) &&
+        isNonNegativeNum(data.coins, 10000000000) &&
+        isNonNegativeNum(data.bonusCoins, 10000000000) &&
+        isNonNegativeNum(data.priceUsd, 100000) &&
+        data.isActive is bool &&
+        isNonNegativeNum(data.sortOrder, 1000) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGift(data) {
+      return data.keys().hasAll(['name', 'priceCoins', 'animationType', 'soundType', 'isActive', 'sortOrder', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'name', 'priceCoins', 'animationType', 'soundType', 'isActive', 'sortOrder',
+          'videoUrl', 'isCustom', 'createdBy', 'creatorName', 'expiresAtMs', 'durationSec', 'updatedAt'
+        ]) &&
+        isValidStr(data.name, 2, 50) &&
+        isNonNegativeNum(data.priceCoins, 100000000) &&
+        data.animationType in ['rose', 'heart', 'teddy', 'crown', 'diamond', 'car', 'lovebox', 'universe', 'castle'] &&
+        data.soundType in ['chime', 'sparkle', 'fanfare', 'rev', 'royal'] &&
+        data.isActive is bool &&
+        isNonNegativeNum(data.sortOrder, 10000) &&
+        isValidOptionalStr(data, 'videoUrl', 400) &&
+        (!('isCustom' in data) || data.isCustom is bool) &&
+        isValidOptionalStr(data, 'createdBy', 128) &&
+        isValidOptionalStr(data, 'creatorName', 80) &&
+        (!('expiresAtMs' in data) || isNonNegativeNum(data.expiresAtMs, 9999999999999)) &&
+        (!('durationSec' in data) || isNonNegativeNum(data.durationSec, 15)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGiftTxn(data) {
+      return data.keys().hasAll([
+          'senderId', 'senderName', 'receiverId', 'receiverName',
+          'giftId', 'giftName', 'animationType', 'coinsSpent',
+          'hostCommissionPct', 'hostEarningCoins', 'platformFeeCoins', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'senderId', 'senderName', 'receiverId', 'receiverName',
+          'giftId', 'giftName', 'animationType', 'coinsSpent',
+          'hostCommissionPct', 'hostEarningCoins', 'platformFeeCoins',
+          'roomId', 'videoUrl', 'createdAt'
+        ]) &&
+        isValidId(data.senderId) &&
+        isValidStr(data.senderName, 1, 80) &&
+        isValidId(data.receiverId) &&
+        isValidStr(data.receiverName, 1, 80) &&
+        isValidId(data.giftId) &&
+        isValidStr(data.giftName, 1, 50) &&
+        isValidStr(data.animationType, 1, 30) &&
+        isNonNegativeNum(data.coinsSpent, 100000000) && data.coinsSpent > 0 &&
+        isNonNegativeNum(data.hostCommissionPct, 100) &&
+        isNonNegativeNum(data.hostEarningCoins, 100000000) &&
+        isNonNegativeNum(data.platformFeeCoins, 100000000) &&
+        isValidOptionalStr(data, 'roomId', 128) &&
+        isValidOptionalStr(data, 'videoUrl', 400) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRechargeTxn(data) {
+      return data.keys().hasAll([
+          'userId', 'packageId', 'coins', 'bonusCoins', 'amountUsd',
+          'currency', 'provider', 'idempotencyKey', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'packageId', 'coins', 'bonusCoins', 'amountUsd',
+          'currency', 'provider', 'externalTxnId', 'idempotencyKey',
+          'status', 'verifiedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isValidId(data.packageId) &&
+        isNonNegativeNum(data.coins, 10000000000) &&
+        isNonNegativeNum(data.bonusCoins, 10000000000) &&
+        isNonNegativeNum(data.amountUsd, 100000) &&
+        data.currency in ['USD', 'PKR', 'AED', 'GBP', 'EUR', 'INR'] &&
+        data.provider in ['jazzcash', 'easypaisa', 'stripe', 'manual_bank'] &&
+        isValidOptionalStr(data, 'externalTxnId', 120) &&
+        isValidStr(data.idempotencyKey, 8, 120) &&
+        data.status in ['pending', 'verified', 'failed', 'rejected'] &&
+        isValidOptionalStr(data, 'verifiedBy', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEarningTxn(data) {
+      return data.keys().hasAll([
+          'hostId', 'source', 'referenceId', 'grossCoins',
+          'commissionPct', 'netCoins', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hostId', 'source', 'referenceId', 'grossCoins',
+          'commissionPct', 'netCoins', 'createdAt'
+        ]) &&
+        isValidId(data.hostId) &&
+        data.source in ['gift', 'video_call'] &&
+        isValidId(data.referenceId) &&
+        isNonNegativeNum(data.grossCoins, 100000000) &&
+        isNonNegativeNum(data.commissionPct, 100) &&
+        isNonNegativeNum(data.netCoins, 100000000) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll([
+          'hostId', 'hostName', 'method', 'accountTitle', 'accountNumber',
+          'amountCoins', 'feeCoins', 'netUsd', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hostId', 'hostName', 'method', 'accountTitle', 'accountNumber',
+          'bankName', 'amountCoins', 'feeCoins', 'netUsd', 'status',
+          'payoutRef', 'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.hostId) &&
+        isValidStr(data.hostName, 1, 80) &&
+        data.method in ['jazzcash', 'easypaisa', 'bank'] &&
+        isValidStr(data.accountTitle, 2, 100) &&
+        isValidStr(data.accountNumber, 5, 64) &&
+        isValidOptionalStr(data, 'bankName', 80) &&
+        isNonNegativeNum(data.amountCoins, 100000000) && data.amountCoins > 0 &&
+        isNonNegativeNum(data.feeCoins, 100000000) &&
+        isNonNegativeNum(data.netUsd, 1000000) &&
+        data.status in ['pending', 'approved', 'rejected', 'paid'] &&
+        isValidOptionalStr(data, 'payoutRef', 120) &&
+        isValidOptionalStr(data, 'adminNote', 300) &&
+        isValidOptionalStr(data, 'reviewedBy', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll(['actorId', 'targetId', 'action', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['actorId', 'targetId', 'action', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.actorId) &&
+        isValidId(data.targetId) &&
+        data.actorId != data.targetId &&
+        data.action in ['like', 'dislike', 'friend_request'] &&
+        data.status in ['active', 'accepted', 'rejected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFollow(data) {
+      return data.keys().hasAll(['followerId', 'followingId', 'createdAt']) &&
+        data.keys().hasOnly(['followerId', 'followingId', 'createdAt']) &&
+        isValidId(data.followerId) &&
+        isValidId(data.followingId) &&
+        data.followerId != data.followingId &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBlock(data) {
+      return data.keys().hasAll(['blockerId', 'blockedId', 'createdAt']) &&
+        data.keys().hasOnly(['blockerId', 'blockedId', 'createdAt']) &&
+        isValidId(data.blockerId) &&
+        isValidId(data.blockedId) &&
+        data.blockerId != data.blockedId &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'body', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'type', 'title', 'body', 'refId', 'isRead', 'createdAt']) &&
+        isValidId(data.userId) &&
+        data.type in ['message', 'call', 'follow', 'match', 'gift', 'recharge', 'withdrawal', 'room_invite', 'system', 'official'] &&
+        isValidStr(data.title, 1, 100) &&
+        isValidStr(data.body, 1, 400) &&
+        isValidOptionalStr(data, 'refId', 128) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'reason', 'details', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'reporterId', 'targetUserId', 'targetRoomId', 'reason',
+          'details', 'status', 'resolvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.reporterId) &&
+        isValidOptionalStr(data, 'targetUserId', 128) &&
+        isValidOptionalStr(data, 'targetRoomId', 128) &&
+        isValidStr(data.reason, 2, 80) &&
+        isValidStr(data.details, 0, 500) &&
+        data.status in ['open', 'reviewed', 'resolved', 'dismissed'] &&
+        isValidOptionalStr(data, 'resolvedBy', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVerification(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'country', 'documentType', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'fullName', 'country', 'documentType', 'note',
+          'status', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isValidStr(data.fullName, 2, 80) &&
+        isValidStr(data.country, 2, 60) &&
+        data.documentType in ['cnic', 'passport', 'drivers_license'] &&
+        isValidOptionalStr(data, 'note', 300) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidOptionalStr(data, 'reviewedBy', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'hostCommissionPct', 'platformCommissionPct', 'coinToUsdRate',
+          'minWithdrawalCoins', 'maxWithdrawalCoins', 'withdrawalFeePct',
+          'defaultCallRatePerMin', 'pkrPerUsd', 'aedPerUsd', 'gbpPerUsd',
+          'eurPerUsd', 'inrPerUsd', 'maintenanceMode', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hostCommissionPct', 'platformCommissionPct', 'coinToUsdRate',
+          'minWithdrawalCoins', 'maxWithdrawalCoins', 'withdrawalFeePct',
+          'defaultCallRatePerMin', 'pkrPerUsd', 'aedPerUsd', 'gbpPerUsd',
+          'eurPerUsd', 'inrPerUsd', 'maintenanceMode', 'updatedAt'
+        ]) &&
+        isNonNegativeNum(data.hostCommissionPct, 100) &&
+        isNonNegativeNum(data.platformCommissionPct, 100) &&
+        isNonNegativeNum(data.coinToUsdRate, 10) &&
+        isNonNegativeNum(data.minWithdrawalCoins, 100000000) &&
+        isNonNegativeNum(data.maxWithdrawalCoins, 1000000000) &&
+        isNonNegativeNum(data.withdrawalFeePct, 50) &&
+        isNonNegativeNum(data.defaultCallRatePerMin, 100000) &&
+        isNonNegativeNum(data.pkrPerUsd, 10000) &&
+        isNonNegativeNum(data.aedPerUsd, 1000) &&
+        isNonNegativeNum(data.gbpPerUsd, 100) &&
+        isNonNegativeNum(data.eurPerUsd, 100) &&
+        isNonNegativeNum(data.inrPerUsd, 10000) &&
+        data.maintenanceMode is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private User PII (strictly owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUser(incoming(), userId) &&
+        incoming().isBanned == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().isBanned == existing().isBanned &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dateOfBirth', 'ageVerified', 'privacyShowOnline', 'privacyAllowCalls',
+              'privacyDiscoverable', 'language', 'currency', 'profileCompleted',
+              'lastCheckInDate', 'checkInStreak', 'uniqueId', 'updatedAt'
+            ]) && (
+              incoming().uniqueId == existing().uniqueId || (
+                incoming().uniqueId.matches('^[0-9]{4}$') &&
+                existsAfter(/databases/$(database)/documents/custom_id_claims/$(incoming().uniqueId)) &&
+                getAfter(/databases/$(database)/documents/custom_id_claims/$(incoming().uniqueId)).data.ownerId == userId
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 2. Public Profiles (free of email, phone, DOB)
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (
+        existing().showInDiscovery == true || existing().isCoinSeller == true || isOwner(userId) || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().showInDiscovery == true || existing().isCoinSeller == true || existing().uid == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(userId) && isOwner(userId) && isValidProfile(incoming(), userId) &&
+        incoming().isVerified == false &&
+        incoming().isHost == false &&
+        incoming().followersCount == 0 &&
+        incoming().followingCount == 0 &&
+        incoming().likesCount == 0 &&
+        incoming().giftsReceivedCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().isVerified == existing().isVerified &&
+            incoming().isHost == existing().isHost &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'username', 'photoURL', 'gender', 'country', 'city',
+              'bio', 'interests', 'language', 'isOnline', 'showInDiscovery',
+              'callRatePerMin', 'followingCount', 'equippedFrame', 'equippedEntry',
+              'svipLevel', 'level', 'xpCoins', 'sellerOrdersCount', 'sellerBalanceDisplay',
+              'uniqueId', 'updatedAt'
+            ]) && (
+              !('sellerBalanceDisplay' in incoming().diff(existing()).affectedKeys()) || (
+                existing().isCoinSeller == true &&
+                isNonNegativeNum(incoming().sellerBalanceDisplay, 10000000000) &&
+                (!('sellerBalanceDisplay' in existing()) || incoming().sellerBalanceDisplay <= existing().sellerBalanceDisplay)
+              )
+            ) && (
+              incoming().uniqueId == existing().uniqueId || (
+                incoming().uniqueId.matches('^[0-9]{4}$') &&
+                existsAfter(/databases/$(database)/documents/custom_id_claims/$(incoming().uniqueId)) &&
+                getAfter(/databases/$(database)/documents/custom_id_claims/$(incoming().uniqueId)).data.ownerId == userId
+              )
+            )
+          ) || (
+            isSignedIn() && isNotBanned(request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'followersCount', 'likesCount', 'giftsReceivedCount', 'updatedAt'
+            ]) &&
+            math.abs(incoming().followersCount - existing().followersCount) <= 1 &&
+            math.abs(incoming().likesCount - existing().likesCount) <= 1 &&
+            incoming().giftsReceivedCount >= existing().giftsReceivedCount &&
+            (incoming().giftsReceivedCount - existing().giftsReceivedCount) <= 1
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 3. Hosts
+    match /hosts/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().isApproved == true || existing().uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(userId) && isOwner(userId) && isValidHost(incoming(), userId) &&
+        incoming().isApproved == false &&
+        incoming().totalGiftCoins == 0 &&
+        incoming().totalCallCoins == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidHost(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().isApproved == existing().isApproved &&
+            incoming().kycStatus == existing().kycStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'ratePerMin', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 4. Wallets (Atomic Gift, Coin Seller & Withdrawal Verification)
+    match /wallets/{userId} {
+      allow get: if isValidId(userId) && (
+        isOwner(userId) || isAdmin() ||
+        (isSignedIn() && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.isCoinSeller == true)
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isValidWallet(incoming(), userId) &&
+        incoming().coinBalance == 0 &&
+        incoming().hostEarningsCoins == 0 &&
+        incoming().totalSpentCoins == 0 &&
+        incoming().totalRechargedCoins == 0 &&
+        incoming().totalWithdrawnCoins == 0 &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidWallet(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            // Sender debiting their own wallet for a gift or paid call
+            isOwner(userId) &&
+            isNotBanned(userId) &&
+            incoming().coinBalance <= existing().coinBalance &&
+            incoming().totalSpentCoins >= existing().totalSpentCoins &&
+            incoming().hostEarningsCoins == existing().hostEarningsCoins &&
+            incoming().totalRechargedCoins == existing().totalRechargedCoins &&
+            incoming().totalWithdrawnCoins == existing().totalWithdrawnCoins &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'totalSpentCoins', 'lastLedgerTxnId', 'updatedAt'])
+          ) || (
+            // Host deducting earnings balance for a pending withdrawal request
+            isOwner(userId) &&
+            incoming().hostEarningsCoins < existing().hostEarningsCoins &&
+            incoming().totalWithdrawnCoins == existing().totalWithdrawnCoins &&
+            incoming().coinBalance == existing().coinBalance &&
+            incoming().totalRechargedCoins == existing().totalRechargedCoins &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['hostEarningsCoins', 'lastLedgerTxnId', 'updatedAt']) &&
+            ('lastLedgerTxnId' in incoming()) &&
+            existsAfter(/databases/$(database)/documents/withdrawal_requests/$(incoming().lastLedgerTxnId)) &&
+            getAfter(/databases/$(database)/documents/withdrawal_requests/$(incoming().lastLedgerTxnId)).data.hostId == userId &&
+            getAfter(/databases/$(database)/documents/withdrawal_requests/$(incoming().lastLedgerTxnId)).data.status == 'pending' &&
+            getAfter(/databases/$(database)/documents/withdrawal_requests/$(incoming().lastLedgerTxnId)).data.amountCoins == (existing().hostEarningsCoins - incoming().hostEarningsCoins)
+          ) || (
+            // Atomic gift credit coupled with a verified gift_transactions record in the same batch/transaction
+            isSignedIn() &&
+            incoming().coinBalance == existing().coinBalance &&
+            incoming().totalSpentCoins == existing().totalSpentCoins &&
+            incoming().totalRechargedCoins == existing().totalRechargedCoins &&
+            incoming().totalWithdrawnCoins == existing().totalWithdrawnCoins &&
+            incoming().hostEarningsCoins > existing().hostEarningsCoins &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['hostEarningsCoins', 'lastLedgerTxnId', 'updatedAt']) &&
+            ('lastLedgerTxnId' in incoming()) &&
+            existsAfter(/databases/$(database)/documents/gift_transactions/$(incoming().lastLedgerTxnId)) &&
+            getAfter(/databases/$(database)/documents/gift_transactions/$(incoming().lastLedgerTxnId)).data.receiverId == userId &&
+            getAfter(/databases/$(database)/documents/gift_transactions/$(incoming().lastLedgerTxnId)).data.senderId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/gift_transactions/$(incoming().lastLedgerTxnId)).data.hostEarningCoins == (incoming().hostEarningsCoins - existing().hostEarningsCoins)
+          ) || (
+            // Atomic Coin Seller transfer coupled with a verified seller_transfers record
+            isSignedIn() && isNotBanned(request.auth.uid) &&
+            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.isCoinSeller == true &&
+            incoming().coinBalance > existing().coinBalance &&
+            incoming().totalRechargedCoins == (existing().totalRechargedCoins + (incoming().coinBalance - existing().coinBalance)) &&
+            incoming().hostEarningsCoins == existing().hostEarningsCoins &&
+            incoming().totalSpentCoins == existing().totalSpentCoins &&
+            incoming().totalWithdrawnCoins == existing().totalWithdrawnCoins &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'totalRechargedCoins', 'lastLedgerTxnId', 'updatedAt']) &&
+            ('lastLedgerTxnId' in incoming()) &&
+            existsAfter(/databases/$(database)/documents/seller_transfers/$(incoming().lastLedgerTxnId)) &&
+            getAfter(/databases/$(database)/documents/seller_transfers/$(incoming().lastLedgerTxnId)).data.sellerId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/seller_transfers/$(incoming().lastLedgerTxnId)).data.recipientId == userId &&
+            getAfter(/databases/$(database)/documents/seller_transfers/$(incoming().lastLedgerTxnId)).data.amountCoins == (incoming().coinBalance - existing().coinBalance)
+          ) || (
+            // Atomic Room Game settlement (Teen Patti / Rocket Crash / Fruit Party)
+            isOwner(userId) &&
+            isNotBanned(userId) &&
+            incoming().hostEarningsCoins == existing().hostEarningsCoins &&
+            incoming().totalRechargedCoins == existing().totalRechargedCoins &&
+            incoming().totalWithdrawnCoins == existing().totalWithdrawnCoins &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'totalSpentCoins', 'lastLedgerTxnId', 'updatedAt']) &&
+            ('lastLedgerTxnId' in incoming()) &&
+            existsAfter(/databases/$(database)/documents/game_bets/$(incoming().lastLedgerTxnId)) &&
+            getAfter(/databases/$(database)/documents/game_bets/$(incoming().lastLedgerTxnId)).data.userId == userId &&
+            (incoming().coinBalance - existing().coinBalance) == (
+              getAfter(/databases/$(database)/documents/game_bets/$(incoming().lastLedgerTxnId)).data.payoutCoins -
+              getAfter(/databases/$(database)/documents/game_bets/$(incoming().lastLedgerTxnId)).data.betCoins
+            )
+          ) || (
+            // Atomic 7-Day Daily Check-In reward (10K-60K coins, strictly once per day)
+            isOwner(userId) &&
+            isNotBanned(userId) &&
+            incoming().hostEarningsCoins == existing().hostEarningsCoins &&
+            incoming().totalSpentCoins == existing().totalSpentCoins &&
+            incoming().totalRechargedCoins == existing().totalRechargedCoins &&
+            incoming().totalWithdrawnCoins == existing().totalWithdrawnCoins &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'lastLedgerTxnId', 'updatedAt']) &&
+            ('lastLedgerTxnId' in incoming()) &&
+            !exists(/databases/$(database)/documents/daily_checkins/$(incoming().lastLedgerTxnId)) &&
+            existsAfter(/databases/$(database)/documents/daily_checkins/$(incoming().lastLedgerTxnId)) &&
+            getAfter(/databases/$(database)/documents/daily_checkins/$(incoming().lastLedgerTxnId)).data.userId == userId &&
+            (incoming().coinBalance - existing().coinBalance) ==
+              getAfter(/databases/$(database)/documents/daily_checkins/$(incoming().lastLedgerTxnId)).data.rewardCoins
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 5. Live Rooms
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().status == 'live' || existing().hostId == request.auth.uid || isAdmin());
+      allow create: if isValidId(roomId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        isValidRoom(incoming()) &&
+        incoming().hostId == request.auth.uid &&
+        incoming().status == 'live' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId) && isSignedIn() && isValidRoom(incoming()) &&
+        incoming().hostId == existing().hostId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          existing().hostId == request.auth.uid || (
+            existing().status == 'live' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'popularityScore', 'totalGiftCoins', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(roomId) && (existing().hostId == request.auth.uid || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isValidId(roomId) && isValidId(messageId) && isSignedIn();
+        allow list: if isValidId(roomId) && isSignedIn();
+        allow create: if isValidId(roomId) && isValidId(messageId) && isSignedIn() &&
+          isNotBanned(request.auth.uid) &&
+          exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+          isValidRoomMessage(incoming()) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow delete: if isValidId(roomId) && isValidId(messageId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+        );
+      }
+    }
+
+    // 6. One-to-One Video/Audio Calls
+    match /calls/{callId} {
+      allow get: if isValidId(callId) && isSignedIn() && (
+        existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(callId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        isValidCall(incoming()) &&
+        incoming().callerId == request.auth.uid &&
+        incoming().status == 'ringing' &&
+        incoming().durationSeconds == 0 &&
+        incoming().totalCoins == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(callId) && isSignedIn() && isValidCall(incoming()) &&
+        incoming().callerId == existing().callerId &&
+        incoming().calleeId == existing().calleeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            !(existing().status in ['ended', 'rejected', 'missed']) &&
+            (existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationSeconds', 'totalCoins', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(callId) && isAdmin();
+    }
+
+    // 7. Chat Conversations & Messages
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && (
+        existing().participantA == request.auth.uid || existing().participantB == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().participantA == request.auth.uid || existing().participantB == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(conversationId) && isSignedIn() && isValidConversation(incoming()) &&
+        (incoming().participantA == request.auth.uid || incoming().participantB == request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId) && isSignedIn() && isValidConversation(incoming()) &&
+        incoming().participantA == existing().participantA &&
+        incoming().participantB == existing().participantB &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          ((existing().participantA == request.auth.uid || existing().participantB == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderId', 'updatedAt']))
+        );
+      allow delete: if isValidId(conversationId) && (
+        existing().participantA == request.auth.uid || existing().participantB == request.auth.uid || isAdmin()
+      );
+    }
+
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && (
+        existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(messageId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        isValidMessage(incoming()) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().readByReceiver == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(messageId) && isSignedIn() && isValidMessage(incoming()) &&
+        incoming().senderId == existing().senderId &&
+        incoming().receiverId == existing().receiverId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            existing().receiverId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['readByReceiver'])
+          )
+        );
+      allow delete: if isValidId(messageId) && (
+        existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // 8. Coin Packages & Gifts Catalog (admin write)
+    match /coin_packages/{packageId} {
+      allow get: if isValidId(packageId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(packageId) && isAdmin() && isValidCoinPackage(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(packageId) && isAdmin();
+    }
+
+    match /gifts/{giftId} {
+      allow get: if isValidId(giftId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(giftId) && isValidGift(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSignedIn() && isNotBanned(request.auth.uid) &&
+            incoming().isCustom == true &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().priceCoins >= 1000000 &&
+            isValidStr(incoming().videoUrl, 10, 400)
+          )
+        );
+      allow update: if isValidId(giftId) && isAdmin() && isValidGift(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(giftId) && (isAdmin() || existing().createdBy == request.auth.uid);
+    }
+
+    // 9. Financial Ledgers (Immutable after creation)
+    match /gift_transactions/{txnId} {
+      allow get: if isValidId(txnId) && isSignedIn() && (
+        existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(txnId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        isValidGiftTxn(incoming()) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /recharge_transactions/{txnId} {
+      allow get: if isValidId(txnId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(txnId) && isSignedIn() && isValidRechargeTxn(incoming()) && (
+          (incoming().userId == request.auth.uid && incoming().status == 'pending') ||
+          isAdmin()
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(txnId) && isAdmin() && isValidRechargeTxn(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /earning_transactions/{txnId} {
+      allow get: if isValidId(txnId) && isSignedIn() && (existing().hostId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().hostId == request.auth.uid || isAdmin());
+      allow create: if isValidId(txnId) && isSignedIn() && isValidEarningTxn(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            incoming().source == 'gift' &&
+            existsAfter(/databases/$(database)/documents/gift_transactions/$(incoming().referenceId)) &&
+            getAfter(/databases/$(database)/documents/gift_transactions/$(incoming().referenceId)).data.senderId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/gift_transactions/$(incoming().referenceId)).data.receiverId == incoming().hostId
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    // 10. Withdrawals (Admin-only approval & payout reference)
+    match /withdrawal_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().hostId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().hostId == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId) && isSignedIn() && isValidWithdrawal(incoming()) &&
+        incoming().hostId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isAdmin() && isValidWithdrawal(incoming()) &&
+        incoming().hostId == existing().hostId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 11. Matches, Follows, Blocks
+    match /matches/{matchId} {
+      allow get: if isValidId(matchId) && isSignedIn() && (
+        existing().actorId == request.auth.uid || existing().targetId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().actorId == request.auth.uid || existing().targetId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(matchId) && isSignedIn() && isValidMatch(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(matchId) && isSignedIn() && isValidMatch(incoming()) &&
+        incoming().actorId == existing().actorId &&
+        incoming().targetId == existing().targetId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          ((existing().actorId == request.auth.uid || existing().targetId == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['action', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(matchId) && (existing().actorId == request.auth.uid || isAdmin());
+    }
+
+    match /follows/{followId} {
+      allow get: if isValidId(followId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        existing().followerId == request.auth.uid || existing().followingId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(followId) && isSignedIn() && isValidFollow(incoming()) &&
+        incoming().followerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(followId) && (existing().followerId == request.auth.uid || isAdmin());
+    }
+
+    match /blocks/{blockId} {
+      allow get: if isValidId(blockId) && isSignedIn() && (existing().blockerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().blockerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(blockId) && isSignedIn() && isValidBlock(incoming()) &&
+        incoming().blockerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(blockId) && (existing().blockerId == request.auth.uid || isAdmin());
+    }
+
+    // 12. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+          )
+        );
+      allow delete: if isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 13. Reports & Verifications
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() && isValidReport(incoming()) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming()) &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /verification_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId) && isSignedIn() && isValidVerification(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isAdmin() && isValidVerification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // 14. Admin Roles & App Settings
+    match /admin_roles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidAppSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 15. Store Inventory & Purchases (Frames, Entry Effects, SVIP)
+    match /user_inventory/{itemId} {
+      allow get: if isValidId(itemId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(itemId) && isSignedIn() &&
+        incoming().keys().hasAll(['userId', 'itemId', 'itemType', 'name', 'priceCoins', 'purchasedAt']) &&
+        incoming().keys().hasOnly(['userId', 'itemId', 'itemType', 'name', 'priceCoins', 'purchasedAt']) &&
+        incoming().userId == request.auth.uid &&
+        isValidStr(incoming().itemId, 1, 80) &&
+        incoming().itemType in ['frame', 'entry', 'svip'] &&
+        isValidStr(incoming().name, 1, 80) &&
+        isNonNegativeNum(incoming().priceCoins, 100000000) &&
+        incoming().purchasedAt == request.time;
+      allow delete: if isValidId(itemId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 16. Offline Coin Seller Transfers (atomic seller -> user coin ledger)
+    match /seller_transfers/{txnId} {
+      allow get: if isValidId(txnId) && isSignedIn() && (
+        existing().sellerId == request.auth.uid || existing().recipientId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().sellerId == request.auth.uid || existing().recipientId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(txnId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.isCoinSeller == true &&
+        incoming().keys().hasAll(['sellerId', 'sellerName', 'recipientId', 'recipientName', 'amountCoins', 'createdAt']) &&
+        incoming().keys().hasOnly(['sellerId', 'sellerName', 'recipientId', 'recipientName', 'amountCoins', 'note', 'createdAt']) &&
+        incoming().sellerId == request.auth.uid &&
+        isValidId(incoming().recipientId) &&
+        isValidStr(incoming().sellerName, 1, 80) &&
+        isValidStr(incoming().recipientName, 1, 80) &&
+        isValidOptionalStr(incoming(), 'note', 160) &&
+        isNonNegativeNum(incoming().amountCoins, 10000000000) && incoming().amountCoins > 0 &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 17. Dynamic Event Banners (Admin add / replace / delete)
+    match /event_banners/{bannerId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(bannerId) && isAdmin() &&
+        incoming().keys().hasAll(['title', 'subtitle', 'cta', 'targetTab', 'gradient', 'sortOrder', 'isActive', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'subtitle', 'cta', 'targetTab', 'imageUrl', 'gradient', 'sortOrder', 'isActive', 'updatedAt']) &&
+        isValidStr(incoming().title, 2, 100) &&
+        isValidStr(incoming().subtitle, 2, 220) &&
+        isValidStr(incoming().cta, 1, 30) &&
+        isValidStr(incoming().targetTab, 2, 30) &&
+        isValidOptionalStr(incoming(), 'imageUrl', 600) &&
+        isValidStr(incoming().gradient, 4, 120) &&
+        isNonNegativeNum(incoming().sortOrder, 1000) &&
+        incoming().isActive is bool &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(bannerId) && isAdmin();
+    }
+
+    // 18. Custom 4-Digit ID Claims (1,000,000 coins in Store)
+    match /custom_id_claims/{customId} {
+      allow get, list: if isSignedIn();
+      allow create: if customId.matches('^[0-9]{4}$') && isSignedIn() && isNotBanned(request.auth.uid) &&
+        incoming().keys().hasAll(['customId', 'ownerId', 'priceCoins', 'createdAt']) &&
+        incoming().keys().hasOnly(['customId', 'ownerId', 'priceCoins', 'createdAt']) &&
+        incoming().customId == customId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().priceCoins == 1000000 &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // 19. Room Games Ledger (Teen Patti / Rocket Crash / Fruit Party)
+    match /game_bets/{betId} {
+      allow get: if isValidId(betId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(betId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        incoming().keys().hasAll(['userId', 'game', 'betCoins', 'payoutCoins', 'multiplier', 'summary', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'game', 'betCoins', 'payoutCoins', 'multiplier', 'summary', 'createdAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().game in ['teen_patti', 'rocket_crash', 'fruit_party', 'luckyfruit', 'teenpatti', 'fruit77', 'wheel', 'crash', 'delicious'] &&
+        isNonNegativeNum(incoming().betCoins, 50000000) && incoming().betCoins > 0 &&
+        isNonNegativeNum(incoming().payoutCoins, 2750000000) &&
+        isNonNegativeNum(incoming().multiplier, 100) &&
+        isValidStr(incoming().summary, 1, 160) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 20. Agencies (Owner Dashboard, 15 hosts=5%, 25+ hosts=7%, weekly reset keeps earned coins)
+    match /agencies/{agencyId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(agencyId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        incoming().keys().hasAll([
+          'name', 'ownerId', 'ownerName', 'ownerUniqueId', 'country', 'status',
+          'approvedHostCount', 'commissionRatePct', 'dailyTargetMinutes', 'weeklyTargetCoins',
+          'weeklyLiveMinutes', 'weeklyGiftCoins', 'weekStartedAtMs', 'weekEndsAtMs',
+          'totalCoinsEarnedAllTime', 'totalCommissionPaidCoins', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().ownerId == request.auth.uid &&
+        (isAdmin() ? incoming().status in ['pending', 'active'] : incoming().status == 'pending') &&
+        incoming().approvedHostCount == 0 &&
+        incoming().commissionRatePct == 0 &&
+        incoming().totalCoinsEarnedAllTime == 0 &&
+        incoming().totalCommissionPaidCoins == 0 &&
+        isValidStr(incoming().name, 2, 80) &&
+        isValidStr(incoming().ownerName, 1, 80) &&
+        isValidStr(incoming().country, 2, 60) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(agencyId) && isSignedIn() && (
+        isAdmin() || (
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().totalCoinsEarnedAllTime >= existing().totalCoinsEarnedAllTime &&
+          incoming().totalCommissionPaidCoins >= existing().totalCommissionPaidCoins &&
+          incoming().updatedAt == request.time
+        )
+      );
+      allow delete: if isValidId(agencyId) && isAdmin();
+    }
+
+    // 21. Agency Host Members (photo, name, age, ID, masked CNIC, daily 3h target, online status)
+    match /agency_members/{memberId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(memberId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        incoming().keys().hasAll([
+          'agencyId', 'agencyName', 'uid', 'uniqueId', 'fullName', 'age', 'status',
+          'cnicMasked', 'cnicLast4', 'cnicStatus', 'todayLiveMinutes', 'todayDateKey',
+          'weeklyLiveMinutes', 'weeklyGiftCoins', 'totalEarnedCoinsAllTime', 'weekStartedAtMs',
+          'isOnline', 'joinedAt', 'updatedAt'
+        ]) &&
+        incoming().age >= 18 &&
+        incoming().totalEarnedCoinsAllTime >= 0 &&
+        incoming().joinedAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/agencies/$(incoming().agencyId)).data.ownerId == request.auth.uid
+        );
+      allow update: if isValidId(memberId) && isSignedIn() &&
+        incoming().totalEarnedCoinsAllTime >= existing().totalEarnedCoinsAllTime &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/agencies/$(existing().agencyId)).data.ownerId == request.auth.uid || (
+            existing().uid == request.auth.uid &&
+            incoming().agencyId == existing().agencyId &&
+            incoming().status == existing().status &&
+            incoming().cnicStatus == existing().cnicStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'todayLiveMinutes', 'todayDateKey', 'weeklyLiveMinutes',
+              'weeklyGiftCoins', 'totalEarnedCoinsAllTime', 'weekStartedAtMs',
+              'isOnline', 'lastActiveAtMs', 'photoURL', 'fullName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(memberId) && (
+        isAdmin() ||
+        get(/databases/$(database)/documents/agencies/$(existing().agencyId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    // 22. Agency Joining Applications (masked CNIC only, 18+ required)
+    match /agency_applications/{appId} {
+      allow get: if isValidId(appId) && isSignedIn() && (
+        existing().applicantUid == request.auth.uid ||
+        get(/databases/$(database)/documents/agencies/$(existing().agencyId)).data.ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn();
+      allow create: if isValidId(appId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        incoming().keys().hasAll([
+          'agencyId', 'agencyName', 'applicantUid', 'applicantUniqueId', 'applicantName',
+          'age', 'cnicMasked', 'cnicLast4', 'cnicStatus', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().age >= 18 &&
+        incoming().status == 'pending' &&
+        incoming().cnicStatus == 'pending' &&
+        isValidStr(incoming().cnicMasked, 8, 30) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(appId) && isSignedIn() &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().agencyId == existing().agencyId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/agencies/$(existing().agencyId)).data.ownerId == request.auth.uid
+        );
+      allow delete: if isValidId(appId) && isAdmin();
+    }
+
+    // 23. Agency Commission Reports (immutable financial record; admin marks paid)
+    match /agency_commissions/{reportId} {
+      allow get, list: if isSignedIn() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        incoming().keys().hasAll([
+          'agencyId', 'agencyName', 'ownerId', 'periodLabel', 'approvedHostsCount',
+          'commissionRatePct', 'hostGiftCoinsBasis', 'commissionCoins', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().status == 'pending' &&
+        incoming().commissionRatePct in [0, 5, 7] &&
+        isNonNegativeNum(incoming().commissionCoins, 10000000000) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || incoming().ownerId == request.auth.uid
+        );
+      allow update: if isValidId(reportId) && isAdmin() &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().agencyId == existing().agencyId &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 24. Daily Check-In Claims (10,000 - 60,000 coins, strictly once per day)
+    match /daily_checkins/{checkinId} {
+      allow get: if isValidId(checkinId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(checkinId) && isSignedIn() && isNotBanned(request.auth.uid) &&
+        checkinId == (request.auth.uid + '_' + incoming().dateKey) &&
+        incoming().keys().hasAll(['userId', 'dateKey', 'dayNumber', 'rewardCoins', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'dateKey', 'dayNumber', 'rewardCoins', 'createdAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        incoming().dayNumber is int && incoming().dayNumber >= 1 && incoming().dayNumber <= 7 &&
+        incoming().rewardCoins in [10000, 15000, 20000, 30000, 40000, 50000, 60000] &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "HUMSAFAR",
+  "description": "Find Love, Make Friends & Connect Worldwide — real-time social networking, dating, live streaming rooms, WebRTC video calling, virtual gifts, and creator earnings.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
